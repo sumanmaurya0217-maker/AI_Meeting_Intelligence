@@ -1,0 +1,342 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  plan            String   @default("starter")
+  isActive        Boolean  @default(true)
+  settingsJson    String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
+
+  users           User[]
+  teams           Team[]
+  meetings        Meeting[]
+  companies       Company[]
+  deals           Deal[]
+  integrations    Integration[]
+  apiKeys         ApiKey[]
+  subscriptions   Subscription[]
+  auditLogs       AuditLog[]
+  notifications   Notification[]
+}
+
+model Team {
+  id              String   @id @default(cuid())
+  organizationId  String
+  name            String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  users           User[]
+
+  @@index([organizationId])
+}
+
+model User {
+  id                String   @id @default(cuid())
+  organizationId    String
+  teamId            String?
+  email             String   @unique
+  passwordHash      String?
+  firstName         String?
+  lastName          String?
+  isEmailVerified   Boolean  @default(false)
+  isActive          Boolean  @default(true)
+  role              String   @default("sales_rep")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  deletedAt         DateTime?
+
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  team              Team? @relation(fields: [teamId], references: [id])
+  refreshTokens     RefreshToken[]
+  meetings          MeetingParticipant[]
+  auditLogs         AuditLog[]
+  notifications     Notification[]
+
+  @@index([organizationId])
+  @@index([teamId])
+}
+
+model RefreshToken {
+  id            String   @id @default(cuid())
+  tokenHash     String   @unique
+  userId        String
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  createdAt     DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model Meeting {
+  id                String   @id @default(cuid())
+  organizationId    String
+  title             String
+  externalId        String?
+  source            String
+  status            String   @default("uploaded")
+  startedAt         DateTime?
+  endedAt           DateTime?
+  durationSeconds   Int?
+  transcriptUrl     String?
+  summaryJson       String?  @db.Text
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  deletedAt         DateTime?
+
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  participants      MeetingParticipant[]
+  transcripts       Transcript[]
+  insights          MeetingInsight[]
+  actionItems       ActionItem[]
+  followUpEmails    FollowUpEmail[]
+  crmSyncLogs       CRMUpdateLog[]
+
+  @@index([organizationId])
+  @@index([status])
+}
+
+model MeetingParticipant {
+  id            String   @id @default(cuid())
+  meetingId     String
+  userId        String?
+  externalId    String?
+  displayName   String
+  speakerLabel  String?
+  createdAt     DateTime @default(now())
+
+  meeting       Meeting  @relation(fields: [meetingId], references: [id])
+  user          User?    @relation(fields: [userId], references: [id])
+
+  @@index([meetingId])
+  @@index([userId])
+}
+
+model Transcript {
+  id              String   @id @default(cuid())
+  meetingId       String
+  language        String   @default("en")
+  content         String   @db.Text
+  wordCount       Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  meeting         Meeting  @relation(fields: [meetingId], references: [id])
+  segments        TranscriptSegment[]
+
+  @@index([meetingId])
+}
+
+model TranscriptSegment {
+  id            String   @id @default(cuid())
+  transcriptId  String
+  startTime     Int
+  endTime       Int
+  speaker       String?
+  text          String   @db.Text
+  createdAt     DateTime @default(now())
+
+  transcript    Transcript @relation(fields: [transcriptId], references: [id])
+
+  @@index([transcriptId])
+}
+
+model MeetingInsight {
+  id                  String   @id @default(cuid())
+  meetingId           String
+  type                String
+  title               String
+  summary             String   @db.Text
+  confidence          Float?
+  metadataJson        String?  @db.Text
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  meeting             Meeting  @relation(fields: [meetingId], references: [id])
+
+  @@index([meetingId])
+  @@index([type])
+}
+
+model ActionItem {
+  id            String   @id @default(cuid())
+  meetingId     String
+  title         String
+  description   String?  @db.Text
+  assignee      String?
+  dueDate       DateTime?
+  status        String   @default("open")
+  createdAt     DateTime @default(now())
+
+  meeting       Meeting  @relation(fields: [meetingId], references: [id])
+
+  @@index([meetingId])
+}
+
+model FollowUpEmail {
+  id            String   @id @default(cuid())
+  meetingId     String
+  subject       String
+  body          String   @db.Text
+  status        String   @default("draft")
+  createdAt     DateTime @default(now())
+
+  meeting       Meeting  @relation(fields: [meetingId], references: [id])
+
+  @@index([meetingId])
+}
+
+model CRMUpdateLog {
+  id            String   @id @default(cuid())
+  meetingId     String
+  provider      String
+  status        String
+  payloadJson   String?  @db.Text
+  createdAt     DateTime @default(now())
+
+  meeting       Meeting  @relation(fields: [meetingId], references: [id])
+
+  @@index([meetingId])
+}
+
+model Company {
+  id              String   @id @default(cuid())
+  organizationId  String
+  name            String
+  domain          String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  contacts        Contact[]
+  deals           Deal[]
+
+  @@index([organizationId])
+}
+
+model Contact {
+  id              String   @id @default(cuid())
+  organizationId  String
+  companyId       String?
+  name            String
+  email           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company         Company? @relation(fields: [companyId], references: [id])
+
+  @@index([organizationId])
+  @@index([companyId])
+}
+
+model Deal {
+  id              String   @id @default(cuid())
+  organizationId  String
+  companyId       String?
+  title           String
+  amount          Decimal?  @db.Decimal(12, 2)
+  stage           String   @default("discovery")
+  probability     Int?
+  closeDate       DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  company         Company?     @relation(fields: [companyId], references: [id])
+
+  @@index([organizationId])
+  @@index([stage])
+}
+
+model Integration {
+  id              String   @id @default(cuid())
+  organizationId  String
+  provider        String
+  accountName     String?
+  status          String   @default("connected")
+  configJson      String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([provider])
+}
+
+model ApiKey {
+  id              String   @id @default(cuid())
+  organizationId  String
+  name            String
+  keyHash         String   @unique
+  createdAt       DateTime @default(now())
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+}
+
+model Subscription {
+  id              String   @id @default(cuid())
+  organizationId  String
+  provider        String
+  status          String   @default("active")
+  currentPeriodEnd DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+}
+
+model AuditLog {
+  id              String   @id @default(cuid())
+  organizationId  String
+  userId          String?
+  action          String
+  entityType      String
+  entityId        String?
+  metadataJson    String?  @db.Text
+  createdAt       DateTime @default(now())
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  user            User?       @relation(fields: [userId], references: [id])
+
+  @@index([organizationId])
+  @@index([userId])
+}
+
+model Notification {
+  id              String   @id @default(cuid())
+  organizationId  String
+  userId          String?
+  title           String
+  body            String   @db.Text
+  isRead          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  user            User?       @relation(fields: [userId], references: [id])
+
+  @@index([organizationId])
+  @@index([userId])
+}
